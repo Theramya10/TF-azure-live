@@ -19,6 +19,6 @@ jobs:
       state_key: "dev.tfstate"
       working_directory: "."
       tf_version: "1.11.4"
-      run_apply: false
+      run_apply: ${{ github.event_name != 'pull_request' }}
       run_tflint: true
     secrets: inherit
