@@ -1,0 +1,49 @@
+name: Destroy Infrastructure (Manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment_name:
+        description: "GitHub Environment matching Azure OIDC credential"
+        required: true
+        type: choice
+        default: Dev
+        options:
+          - Dev
+          - QA
+          - Prod
+      state_key:
+        description: "Remote state blob key inside state container"
+        required: true
+        type: string
+        default: "dev.tfstate"
+      workload_resource_group:
+        description: "Optional workload resource group to verify deleted"
+        required: false
+        type: string
+        default: "dev-shared-rg"
+      confirm_destroy:
+        description: "Type DESTROY in uppercase to confirm permanent deletion"
+        required: true
+        type: string
+        default: "NO"
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  destroy:
+    uses: Theramya10/TF-practice-1/.github/workflows/terraform-destroy-reusable.yml@v1.1.0
+    with:
+      environment_name: ${{ inputs.environment_name }}
+      state_key: ${{ inputs.state_key }}
+      backend_resource_group: "dev"
+      backend_storage_account: "theramya10"
+      backend_container_name: "theramya10"
+      workload_resource_group: ${{ inputs.workload_resource_group }}
+      confirm_destroy: ${{ inputs.confirm_destroy }}
+      working_directory: "."
+      tf_version: "1.11.4"
+      runner_labels: '["ubuntu-latest"]'
+    secrets: inherit

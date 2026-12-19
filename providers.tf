@@ -4,7 +4,7 @@ terraform {
   required_providers {
     azurerm = {
       source  = "hashicorp/azurerm"
-      version = "5.16.0"
+      version = "~> 5.11"
     }
     random = {
       source  = "hashicorp/random"
@@ -12,11 +12,7 @@ terraform {
     }
   }
 
-  backend "azurerm" {
-    resource_group_name  = "dev"
-    storage_account_name = "theramya10"
-    container_name       = "theramya10"
-  }
+  backend "azurerm" {}
 }
 
 provider "azurerm" {

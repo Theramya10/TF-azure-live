@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [dev]
   workflow_dispatch:
+    inputs:
+      run_apply:
+        description: "Check to run terraform apply after plan (unchecked = plan only)"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -13,12 +19,16 @@ permissions:
 
 jobs:
   terraform-dev:
-    uses: Theramya10/TF-practice-1/.github/workflows/terraform-master-reusable.yml@v1.0.0
+    uses: Theramya10/TF-practice-1/.github/workflows/terraform-master-reusable.yml@v1.1.0
     with:
       environment_name: "Dev"
       state_key: "dev.tfstate"
+      backend_resource_group: "dev"
+      backend_storage_account: "theramya10"
+      backend_container_name: "theramya10"
       working_directory: "."
       tf_version: "1.11.4"
-      run_apply: ${{ github.event_name != 'pull_request' }}
+      run_apply: ${{ github.event_name == 'workflow_dispatch' && inputs.run_apply == true }}
       run_tflint: true
+      runner_labels: '["ubuntu-latest"]'
     secrets: inherit
