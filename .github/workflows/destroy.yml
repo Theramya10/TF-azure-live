@@ -13,10 +13,15 @@ on:
           - QA
           - Prod
       state_key:
-        description: "Remote state blob key inside container theramya10"
+        description: "Remote state blob key inside state container"
         required: true
         type: string
         default: "dev.tfstate"
+      workload_resource_group:
+        description: "Optional workload resource group to verify deleted"
+        required: false
+        type: string
+        default: "dev-shared-rg"
       confirm_destroy:
         description: "Type DESTROY in uppercase to confirm permanent deletion"
         required: true
@@ -27,122 +32,18 @@ permissions:
   contents: read
   id-token: write
 
-env:
-  TF_IN_AUTOMATION: "true"
-
 jobs:
   destroy:
-    name: Destroy (${{ inputs.environment_name }} / ${{ inputs.state_key }})
-    if: ${{ inputs.confirm_destroy == 'DESTROY' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-
-    environment: ${{ inputs.environment_name }}
-
-    concurrency:
-      group: ${{ inputs.environment_name }}
-      cancel-in-progress: false
-
-    env:
-      ARM_USE_OIDC: "true"
-      ARM_USE_AZUREAD: "true"
-      ARM_CLIENT_ID: ${{ secrets.ARM_CLIENT_ID }}
-      ARM_TENANT_ID: ${{ secrets.ARM_TENANT_ID }}
-      ARM_SUBSCRIPTION_ID: ${{ secrets.ARM_SUBSCRIPTION_ID }}
-
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v6
-
-      - name: Configure Git Auth for Private Module Repo
-        env:
-          MODULES_REPO_TOKEN: ${{ secrets.MODULES_REPO_TOKEN }}
-        run: |
-          if [ -n "$MODULES_REPO_TOKEN" ]; then
-            git config --global url."https://x-access-token:${MODULES_REPO_TOKEN}@github.com/".insteadOf "https://github.com/"
-          fi
-
-      - name: Verify Required Azure OIDC Secrets Are Present
-        run: |
-          if [ -z "$ARM_CLIENT_ID" ] || [ -z "$ARM_TENANT_ID" ] || [ -z "$ARM_SUBSCRIPTION_ID" ]; then
-            echo "One or more required Azure OIDC secrets (ARM_CLIENT_ID, ARM_TENANT_ID, ARM_SUBSCRIPTION_ID) are empty."
-            exit 1
-          fi
-          echo "All required Azure OIDC secrets are populated."
-
-      - name: Set Optional VM Admin Passwords
-        env:
-          VM_ADMIN_PASSWORDS: ${{ secrets.VM_ADMIN_PASSWORDS }}
-        run: |
-          if [ -n "$VM_ADMIN_PASSWORDS" ]; then
-            {
-              echo 'TF_VAR_vm_admin_passwords<<EOF'
-              printf '%s\n' "$VM_ADMIN_PASSWORDS"
-              echo 'EOF'
-            } >> "$GITHUB_ENV"
-          fi
-
-      - name: Set up Terraform
-        uses: hashicorp/setup-terraform@v4
-        with:
-          terraform_version: "1.11.4"
-
-      - name: Azure Login using OIDC
-        uses: azure/login@v3
-        with:
-          client-id: ${{ secrets.ARM_CLIENT_ID }}
-          tenant-id: ${{ secrets.ARM_TENANT_ID }}
-          subscription-id: ${{ secrets.ARM_SUBSCRIPTION_ID }}
-
-      - name: Allow GitHub Runner IP on State Storage Firewall
-        id: runner_ip
-        run: |
-          DEFAULT_ACTION=$(az storage account show \
-            --resource-group dev \
-            --name theramya10 \
-            --query "networkRuleSet.defaultAction" -o tsv)
-          if [ "$DEFAULT_ACTION" = "Deny" ]; then
-            RUNNER_IP=$(curl -fsSL https://api.ipify.org)
-            echo "Adding runner IP $RUNNER_IP to storage firewall..."
-            az storage account network-rule add \
-              --resource-group dev \
-              --account-name theramya10 \
-              --ip-address "$RUNNER_IP" \
-              -o none
-            echo "ip=$RUNNER_IP" >> "$GITHUB_OUTPUT"
-            sleep 45
-          fi
-
-      - name: Terraform Init (Remote State)
-        env:
-          STATE_KEY: ${{ inputs.state_key }}
-        run: terraform init -input=false -backend-config="key=${STATE_KEY}" 2>&1
-
-      - name: List Resources in State
-        run: terraform state list
-
-      - name: Terraform Destroy
-        run: terraform destroy -input=false -auto-approve 2>&1
-
-      - name: Verify Remaining Azure Resources
-        if: success()
-        env:
-          STATE_KEY: ${{ inputs.state_key }}
-        run: |
-          echo "Resource groups:"
-          az group list --query "[].{name:name, location:location}" -o table
-          echo "Resources inside 'dev':"
-          az resource list --resource-group dev -o table
-          if [ "$STATE_KEY" = "dev.tfstate" ]; then
-            echo "Does dev-shared-rg still exist?"
-            az group exists --name dev-shared-rg
-          fi
-
-      - name: Remove GitHub Runner IP from State Storage Firewall
-        if: always() && steps.runner_ip.outputs.ip != ''
-        run: |
-          az storage account network-rule remove \
-            --resource-group dev \
-            --account-name theramya10 \
-            --ip-address "${{ steps.runner_ip.outputs.ip }}" \
-            -o none
+    uses: Theramya10/TF-practice-1/.github/workflows/terraform-destroy-reusable.yml@v1.1.0
+    with:
+      environment_name: ${{ inputs.environment_name }}
+      state_key: ${{ inputs.state_key }}
+      backend_resource_group: "dev"
+      backend_storage_account: "theramya10"
+      backend_container_name: "theramya10"
+      workload_resource_group: ${{ inputs.workload_resource_group }}
+      confirm_destroy: ${{ inputs.confirm_destroy }}
+      working_directory: "."
+      tf_version: "1.11.4"
+      runner_labels: '["ubuntu-latest"]'
+    secrets: inherit
